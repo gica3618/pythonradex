@@ -9,6 +9,7 @@ from pythonradex import LAMDA_file
 from pathlib import Path
 from scipy import constants
 import numpy as np
+import pytest
 
 here = Path(__file__).resolve().parent
 data_folder = here / "LAMDA_files"
@@ -19,6 +20,7 @@ filepaths = [
 ]
 
 lamda_data = [LAMDA_file.read(filepath) for filepath in filepaths]
+emaa_example = LAMDA_file.read(data_folder/"CO.Rotation.3d0e1a5c.radex")
 
 
 def test_levels():
@@ -34,11 +36,16 @@ def test_levels():
             atol=0,
         )
         assert test_level.index == test_level_index
-
+    assert len(emaa_example["levels"]) == 14
+    assert emaa_example["levels"][2].g == 5
+    assert np.isclose(
+        emaa_example["levels"][2].E / (constants.h * constants.c),
+        11.534953 / constants.centi,
+        atol=0,
+    )
 
 def test_rad_transitions():
     test_trans_index = 20
-    # nu0_in_file = 2413.9171130 * constants.giga
     for i in range(len(filepaths)):
         rad_transitions = lamda_data[i]["radiative transitions"]
         assert len(rad_transitions) == 40
@@ -46,10 +53,10 @@ def test_rad_transitions():
         assert test_trans.up.index == 21
         assert test_trans.low.index == 20
         assert test_trans.A21 == 8.833e-4
-        # assert np.isclose(test_trans.Delta_E, nu0_in_file * constants.h, atol=0)
-        # test_trans = rad_transitions[test_trans_index]
-        # assert np.isclose(test_trans.nu0, nu0_in_file, atol=0)
-
+    assert len(emaa_example["radiative transitions"]) == 13
+    assert emaa_example["radiative transitions"][3].up.index == 4
+    assert emaa_example["radiative transitions"][3].low.index == 3
+    assert emaa_example["radiative transitions"][3].A21 == 6.126e-06
 
 def test_frequencies():
     test_trans_indices = (0, 1, 10, 20, -1)
@@ -62,7 +69,8 @@ def test_frequencies():
         assert len(freqs) == len(data["radiative transitions"])
         for i, nu0 in zip(test_trans_indices, nu0_in_file):
             assert freqs[i] == nu0
-
+    assert len(emaa_example["frequencies"]) == 13
+    assert emaa_example["frequencies"][3] == 461.0407682*constants.giga
 
 def test_coll_transitions():
     for i in range(len(filepaths)):
@@ -178,25 +186,36 @@ def test_coll_transitions():
         )
         _, oH2_K21 = test_coll_trans_oH2.coeffs(Tkin_data_oH2)
         assert np.allclose(coeffs_oH2, oH2_K21, atol=0)
+    assert len(emaa_example["collisional transitions"]) == 2
+    Tkin_data_emaa = np.array((5.0, 10.0, 15.0, 30.0, 60.0, 100.0, 150.0, 200.0,
+                               250.0, 300.0, 400.0))
+    coeffs = {"para-H2":np.array((2.88e-11, 3.03e-11, 3.10e-11, 3.17e-11, 3.24e-11,
+                                  3.30e-11, 3.42e-11, 3.56e-11, 3.71e-11, 3.85e-11, 4.10e-11))* constants.centi**3,
+              "ortho-H2":np.array((5.78e-11, 5.61e-11, 5.42e-11, 4.98e-11, 4.52e-11,
+                                   4.29e-11, 4.21e-11, 4.24e-11, 4.31e-11, 4.39e-11,4.57e-11))* constants.centi**3}
+    for coll in ("para-H2","ortho-H2"):
+        assert emaa_example["collisional transitions"][coll][1].up.index == 2
+        assert emaa_example["collisional transitions"][coll][1].low.index == 0
+        assert np.all(emaa_example["collisional transitions"][coll][1].Tkin_data
+                      == Tkin_data_emaa)
+        assert np.all(coeffs[coll] == emaa_example["collisional transitions"][coll][1].coeffs(Tkin_data_emaa)[1])
 
+def test_invalid_number_coll_partners():
+    with pytest.raises(RuntimeError):
+        LAMDA_file.read(data_folder / "co_invalid_n_coll_partners.dat")
 
-# wrong_freq_datafilepath = data_folder / "c_wrong_frequencies.dat"
+def test_non_unique_coll_partners():
+    with pytest.raises(RuntimeError):
+        LAMDA_file.read(data_folder / "CO_EMAA_nonunique_coll_IDs.radex")
 
-# def test_freq_reading_sanity_check():
-#     with pytest.warns(UserWarning):
-#         LAMDA_file.read(datafilepath=wrong_freq_datafilepath)
-
-
-# @pytest.mark.filterwarnings("ignore:Delta_E and nu0 are inconsistent",
-#                             "ignore:.*inconsistent with level energies.*")
 def test_reading_all_LAMDA_files():
+    excluded_files = ["co_invalid_n_coll_partners.dat",
+                      "CO_EMAA_nonunique_coll_IDs.radex"]
     lambda_files = [
-        f for f in data_folder.iterdir() if f.is_file() and f.suffix == ".dat"
+        f for f in data_folder.iterdir() if f.is_file() and f.suffix in (".dat",".radex")
     ]
-    # print([f.name for f in lambda_files])
-    assert len(lambda_files) > 0
+    assert len(lambda_files) > 50
     for f in lambda_files:
-        # if f == wrong_freq_datafilepath:
-        #     continue
-        # print(f)
+        if f.name in excluded_files:
+            continue
         LAMDA_file.read(f)
