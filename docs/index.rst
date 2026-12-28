@@ -25,6 +25,7 @@ Please see the :ref:`example notebooks<examples>` for an overview of the functio
    theory
    geometry
    difference_pythonradex_RADEX
+   emaa
    faq
    contact
    API

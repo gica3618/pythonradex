@@ -65,7 +65,9 @@ def read(datafilepath):
         if i == 1 + comment_offset:
             continue
         if i == 2 + comment_offset:
-            n_levels = int(line)
+            # for files from the EMAA database, this line contains further text,
+            # so need to extract the start of the line
+            n_levels = int(line.split()[0])
             continue
         if 3 + comment_offset <= i < 3 + comment_offset + n_levels:
             line_entries = line.split()
@@ -112,9 +114,17 @@ def read(datafilepath):
             continue
         if i == 4 + comment_offset + n_levels + n_rad_transitions:
             coll_partner_offset = 0
+            n_coll_partners = int(line)
             continue
         if i == 5 + comment_offset + n_levels + n_rad_transitions + coll_partner_offset:
-            coll_ID = LAMDA_coll_ID[line[0]]
+            numeric_coll_ID = line[0]
+            coll_ID = LAMDA_coll_ID[numeric_coll_ID]
+            if coll_ID in coll_transitions:
+                # this happens for files from EMAA
+                raise RuntimeError(
+                    f"collision partner {coll_ID} (ID {numeric_coll_ID}) appears more than once in the file."
+                    + " Are collision partner IDs defined multiple times in the  file?"
+                )
             coll_transitions[coll_ID] = []
             continue
         if i == 6 + comment_offset + n_levels + n_rad_transitions + coll_partner_offset:
@@ -155,6 +165,10 @@ def read(datafilepath):
                 coll_partner_offset += 4 + n_coll_transitions
                 continue
     datafile.close()
+    if len(coll_transitions) != n_coll_partners:
+        raise RuntimeError(
+            f"invalid number of coll partners read: read {len(coll_transitions)}, expected {n_coll_partners}"
+        )
     return {
         "levels": levels,
         "radiative transitions": rad_transitions,
